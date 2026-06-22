@@ -1,0 +1,400 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1"/>
+  <title>Clínica Inteligente — Analytics</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:       #0A0F1E;
+      --surface:  #111827;
+      --surface2: #1a2235;
+      --teal:     #00C2CB;
+      --teal-dim: rgba(0,194,203,0.15);
+      --text:     #F0F4FF;
+      --muted:    #8A9BC0;
+      --border:   rgba(255,255,255,0.08);
+      --red:      #ef4444;
+      --green:    #10b981;
+      --yellow:   #f59e0b;
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif;
+      font-size: 14px;
+      min-height: 100vh;
+    }
+
+    /* ── Topbar ── */
+    .topbar {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 0 24px;
+      height: 56px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      position: sticky;
+      top: 0;
+      z-index: 100;
+    }
+    .logo { display: flex; align-items: center; gap: 10px; }
+    .logo-dot { width: 10px; height: 10px; background: var(--teal); border-radius: 50%; }
+    .logo-text { font-size: 15px; font-weight: 700; color: #fff; letter-spacing: -0.3px; }
+    .logo-text span { color: var(--teal); }
+    .topbar-right { display: flex; align-items: center; gap: 12px; }
+    .btn { display: inline-flex; align-items: center; gap: 6px; padding: 7px 14px; border-radius: 6px; font-size: 13px; font-weight: 600; cursor: pointer; border: none; text-decoration: none; transition: opacity .15s; }
+    .btn:hover { opacity: .85; }
+    .btn-teal { background: var(--teal); color: #0A0F1E; }
+    .btn-ghost { background: transparent; color: var(--muted); border: 1px solid var(--border); }
+
+    /* ── Layout ── */
+    .container { max-width: 1100px; margin: 0 auto; padding: 28px 24px; }
+
+    /* ── Stat cards ── */
+    .stats-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-bottom: 28px; }
+    @media (max-width: 768px) { .stats-grid { grid-template-columns: repeat(2, 1fr); } }
+    .stat-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 20px;
+    }
+    .stat-card.highlight { border-color: rgba(0,194,203,0.4); background: linear-gradient(135deg, var(--surface) 0%, rgba(0,194,203,0.06) 100%); }
+    .stat-label { font-size: 11px; font-weight: 700; color: var(--muted); letter-spacing: 1px; text-transform: uppercase; margin-bottom: 8px; }
+    .stat-value { font-size: 32px; font-weight: 900; color: var(--teal); line-height: 1; margin-bottom: 4px; }
+    .stat-sub { font-size: 12px; color: var(--muted); }
+
+    /* ── Sección ── */
+    .section { margin-bottom: 28px; }
+    .section-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }
+    .section-title { font-size: 13px; font-weight: 700; color: var(--teal); letter-spacing: 1px; text-transform: uppercase; }
+
+    /* ── Tabla de ediciones ── */
+    .table-wrap { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
+    table { width: 100%; border-collapse: collapse; }
+    th { background: var(--surface2); padding: 10px 16px; text-align: left; font-size: 11px; font-weight: 700; color: var(--muted); letter-spacing: 0.8px; text-transform: uppercase; }
+    td { padding: 12px 16px; border-top: 1px solid var(--border); vertical-align: middle; }
+    tr:hover td { background: var(--surface2); cursor: pointer; }
+    .badge { display: inline-block; padding: 3px 8px; border-radius: 4px; font-size: 11px; font-weight: 700; }
+    .badge-teal { background: var(--teal-dim); color: var(--teal); }
+    .badge-green { background: rgba(16,185,129,0.15); color: var(--green); }
+    .badge-yellow { background: rgba(245,158,11,0.15); color: var(--yellow); }
+
+    /* ── Barra de progreso ── */
+    .progress-wrap { display: flex; align-items: center; gap: 8px; }
+    .progress-bar { flex: 1; height: 6px; background: var(--surface2); border-radius: 3px; overflow: hidden; }
+    .progress-fill { height: 100%; background: var(--teal); border-radius: 3px; transition: width .4s; }
+    .progress-pct { font-size: 12px; font-weight: 700; color: var(--teal); min-width: 36px; text-align: right; }
+
+    /* ── Gráfica ── */
+    .chart-wrap { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 20px; }
+    canvas { max-height: 220px; }
+
+    /* ── Modal de detalle ── */
+    .modal-overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.7); z-index: 200; align-items: center; justify-content: center; padding: 20px; }
+    .modal-overlay.open { display: flex; }
+    .modal { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; width: 100%; max-width: 720px; max-height: 85vh; overflow-y: auto; }
+    .modal-header { padding: 20px 24px 16px; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; position: sticky; top: 0; background: var(--surface); z-index: 1; }
+    .modal-title { font-size: 16px; font-weight: 800; color: #fff; }
+    .modal-close { background: none; border: none; color: var(--muted); font-size: 20px; cursor: pointer; line-height: 1; }
+    .modal-body { padding: 20px 24px; }
+
+    /* ── Contacto row ── */
+    .contact-row { background: var(--surface2); border-radius: 8px; padding: 14px 16px; margin-bottom: 10px; }
+    .contact-email { font-weight: 700; color: #fff; margin-bottom: 6px; font-size: 13px; }
+    .contact-events { display: flex; flex-wrap: wrap; gap: 6px; }
+    .event-pill { display: inline-flex; align-items: center; gap: 4px; padding: 4px 10px; border-radius: 20px; font-size: 11px; font-weight: 600; }
+    .pill-open   { background: rgba(16,185,129,0.15); color: var(--green); }
+    .pill-click  { background: var(--teal-dim); color: var(--teal); }
+    .pill-fire   { background: rgba(239,68,68,0.15); color: #f87171; }
+    .pill-good   { background: rgba(16,185,129,0.15); color: var(--green); }
+    .pill-meh    { background: rgba(245,158,11,0.15); color: var(--yellow); }
+    .pill-tema   { background: rgba(139,92,246,0.15); color: #a78bfa; }
+    .pill-wa     { background: rgba(37,211,102,0.15); color: #25D366; }
+    .pill-none   { background: rgba(255,255,255,0.05); color: var(--muted); }
+
+    /* ── Empty state ── */
+    .empty { text-align: center; padding: 48px 24px; color: var(--muted); }
+    .empty-icon { font-size: 40px; margin-bottom: 12px; }
+
+    /* ── Loading ── */
+    .loading { text-align: center; padding: 40px; color: var(--muted); }
+  </style>
+</head>
+<body>
+
+<!-- Topbar -->
+<div class="topbar">
+  <div class="logo">
+    <div class="logo-dot"></div>
+    <div class="logo-text">Clínica <span>Inteligente</span> · Analytics</div>
+  </div>
+  <div class="topbar-right">
+    <a href="/api/export/csv" class="btn btn-ghost">⬇ Exportar CSV</a>
+    <button class="btn btn-teal" onclick="cargarDatos()">↻ Actualizar</button>
+  </div>
+</div>
+
+<!-- Contenido principal -->
+<div class="container">
+
+  <!-- Stat cards -->
+  <div class="stats-grid" id="stats-grid">
+    <div class="stat-card loading">Cargando...</div>
+  </div>
+
+  <!-- Gráfica de tendencia -->
+  <div class="section">
+    <div class="section-header">
+      <span class="section-title">Tendencia por edición</span>
+    </div>
+    <div class="chart-wrap">
+      <canvas id="chart-tendencia"></canvas>
+    </div>
+  </div>
+
+  <!-- Tabla de ediciones -->
+  <div class="section">
+    <div class="section-header">
+      <span class="section-title">Ediciones enviadas</span>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Edición</th>
+            <th>Fecha</th>
+            <th>Asunto</th>
+            <th>Enviados</th>
+            <th>Aperturas</th>
+            <th>Clics</th>
+            <th>Feedback</th>
+          </tr>
+        </thead>
+        <tbody id="tabla-ediciones">
+          <tr><td colspan="7" class="loading">Cargando datos...</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+</div>
+
+<!-- Modal de detalle de edición -->
+<div class="modal-overlay" id="modal-edicion">
+  <div class="modal">
+    <div class="modal-header">
+      <span class="modal-title" id="modal-titulo">Detalle de edición</span>
+      <button class="modal-close" onclick="cerrarModal()">✕</button>
+    </div>
+    <div class="modal-body" id="modal-body">
+      <div class="loading">Cargando...</div>
+    </div>
+  </div>
+</div>
+
+<script>
+let chartInstance = null;
+
+async function cargarDatos() {
+  try {
+    const res = await fetch('/api/stats');
+    const data = await res.json();
+    renderStats(data.resumen);
+    renderTabla(data.ediciones);
+    renderGrafica(data.ediciones);
+  } catch(e) {
+    console.error(e);
+  }
+}
+
+function renderStats(r) {
+  const pct = (a, b) => b > 0 ? Math.round(a/b*100) : 0;
+  document.getElementById('stats-grid').innerHTML = `
+    <div class="stat-card highlight">
+      <div class="stat-label">Total enviados</div>
+      <div class="stat-value">${r.total_enviados}</div>
+      <div class="stat-sub">emails en total</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">Tasa de apertura</div>
+      <div class="stat-value">${pct(r.total_abiertos, r.total_enviados)}%</div>
+      <div class="stat-sub">${r.total_abiertos} aperturas únicas</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">Tasa de clic</div>
+      <div class="stat-value">${pct(r.total_clics, r.total_enviados)}%</div>
+      <div class="stat-sub">${r.total_clics} contactos con clics</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">Valoraciones</div>
+      <div class="stat-value">${r.total_valoraciones}</div>
+      <div class="stat-sub">respuestas de feedback</div>
+    </div>
+  `;
+}
+
+function renderTabla(ediciones) {
+  const tbody = document.getElementById('tabla-ediciones');
+  if (!ediciones || ediciones.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="7"><div class="empty"><div class="empty-icon">📭</div><p>Aún no hay ediciones registradas.<br>El panel se actualizará automáticamente tras el próximo envío.</p></div></td></tr>`;
+    return;
+  }
+
+  tbody.innerHTML = ediciones.map(e => {
+    const pctAp = e.total > 0 ? Math.round(e.abiertos/e.total*100) : 0;
+    const pctCl = e.total > 0 ? Math.round(e.clics/e.total*100) : 0;
+    const fb = [
+      e.feedback_encanto > 0 ? `🔥×${e.feedback_encanto}` : '',
+      e.feedback_bien > 0 ? `👍×${e.feedback_bien}` : '',
+      e.feedback_mejorar > 0 ? `💡×${e.feedback_mejorar}` : '',
+    ].filter(Boolean).join(' ') || '—';
+
+    return `<tr onclick="verEdicion('${e.edicion}', '${e.asunto || ''}')">
+      <td><span class="badge badge-teal">#${e.edicion}</span></td>
+      <td style="color:var(--muted)">${e.fecha || '—'}</td>
+      <td style="max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${e.asunto || '—'}</td>
+      <td style="font-weight:700">${e.total}</td>
+      <td>
+        <div class="progress-wrap">
+          <div class="progress-bar"><div class="progress-fill" style="width:${pctAp}%"></div></div>
+          <span class="progress-pct">${pctAp}%</span>
+        </div>
+      </td>
+      <td>
+        <div class="progress-wrap">
+          <div class="progress-bar"><div class="progress-fill" style="width:${pctCl}%;background:#6366f1"></div></div>
+          <span class="progress-pct" style="color:#6366f1">${pctCl}%</span>
+        </div>
+      </td>
+      <td>${e.valoraciones || 0} valorac. · ${e.temas || 0} temas</td>
+    </tr>`;
+  }).join('');
+}
+
+function renderGrafica(ediciones) {
+  if (!ediciones || ediciones.length === 0) return;
+  const labels = [...ediciones].reverse().map(e => '#' + e.edicion);
+  const aperturas = [...ediciones].reverse().map(e => e.total > 0 ? Math.round(e.abiertos/e.total*100) : 0);
+  const clics = [...ediciones].reverse().map(e => e.total > 0 ? Math.round(e.clics/e.total*100) : 0);
+
+  if (chartInstance) chartInstance.destroy();
+  const ctx = document.getElementById('chart-tendencia').getContext('2d');
+  chartInstance = new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels,
+      datasets: [
+        {
+          label: 'Apertura %',
+          data: aperturas,
+          borderColor: '#00C2CB',
+          backgroundColor: 'rgba(0,194,203,0.08)',
+          fill: true,
+          tension: 0.4,
+          pointBackgroundColor: '#00C2CB',
+          pointRadius: 5,
+        },
+        {
+          label: 'Clic %',
+          data: clics,
+          borderColor: '#6366f1',
+          backgroundColor: 'rgba(99,102,241,0.06)',
+          fill: true,
+          tension: 0.4,
+          pointBackgroundColor: '#6366f1',
+          pointRadius: 5,
+        }
+      ]
+    },
+    options: {
+      responsive: true,
+      plugins: {
+        legend: { labels: { color: '#8A9BC0', font: { size: 12 } } },
+        tooltip: { backgroundColor: '#1a2235', titleColor: '#fff', bodyColor: '#8A9BC0' }
+      },
+      scales: {
+        x: { ticks: { color: '#8A9BC0' }, grid: { color: 'rgba(255,255,255,0.05)' } },
+        y: {
+          ticks: { color: '#8A9BC0', callback: v => v + '%' },
+          grid: { color: 'rgba(255,255,255,0.05)' },
+          min: 0, max: 100
+        }
+      }
+    }
+  });
+}
+
+async function verEdicion(edicion, asunto) {
+  document.getElementById('modal-titulo').textContent = `Edición #${edicion} — ${asunto}`;
+  document.getElementById('modal-body').innerHTML = '<div class="loading">Cargando...</div>';
+  document.getElementById('modal-edicion').classList.add('open');
+
+  try {
+    const res = await fetch(`/api/edicion/${edicion}`);
+    const data = await res.json();
+    renderModalEdicion(data);
+  } catch(e) {
+    document.getElementById('modal-body').innerHTML = '<div class="empty"><p>Error al cargar los datos.</p></div>';
+  }
+}
+
+function renderModalEdicion(data) {
+  const contactos = data.contactos || [];
+  if (contactos.length === 0) {
+    document.getElementById('modal-body').innerHTML = '<div class="empty"><div class="empty-icon">📭</div><p>Sin eventos registrados para esta edición.</p></div>';
+    return;
+  }
+
+  const html = contactos.map(c => {
+    const pills = [];
+    if (c.abrio) pills.push(`<span class="event-pill pill-open">✓ Abrió ${c.hora_apertura ? c.hora_apertura.slice(11,16) : ''}</span>`);
+    else pills.push(`<span class="event-pill pill-none">— Sin apertura</span>`);
+
+    (c.clics || []).forEach(cl => {
+      const label = cl && cl.length > 40 ? cl.slice(0,40)+'…' : (cl || 'clic');
+      pills.push(`<span class="event-pill pill-click">↗ ${label}</span>`);
+    });
+
+    if (c.feedback) {
+      const map = { encanto: ['pill-fire','🔥 Me encantó'], bien: ['pill-good','👍 Estuvo bien'], mejorar: ['pill-meh','💡 Podría mejorar'] };
+      const [cls, lbl] = map[c.feedback] || ['pill-none', c.feedback];
+      pills.push(`<span class="event-pill ${cls}">${lbl}</span>`);
+    }
+
+    (c.temas || []).forEach(t => {
+      pills.push(`<span class="event-pill pill-tema">💡 ${t.length > 30 ? t.slice(0,30)+'…' : t}</span>`);
+    });
+
+    if (c.whatsapp) pills.push(`<span class="event-pill pill-wa">💬 Compartió WA</span>`);
+
+    return `<div class="contact-row">
+      <div class="contact-email">${c.email || c.contact_id}</div>
+      <div class="contact-events">${pills.join('')}</div>
+    </div>`;
+  }).join('');
+
+  document.getElementById('modal-body').innerHTML = html;
+}
+
+function cerrarModal() {
+  document.getElementById('modal-edicion').classList.remove('open');
+}
+
+document.getElementById('modal-edicion').addEventListener('click', function(e) {
+  if (e.target === this) cerrarModal();
+});
+
+// Carga inicial
+cargarDatos();
+// Auto-refresh cada 60 segundos
+setInterval(cargarDatos, 60000);
+</script>
+</body>
+</html>
